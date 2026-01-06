@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.200.0/http/server.ts";
-import { acceptWebSocket, isWebSocketCloseEvent, isWebSocketPingEvent } from "https://deno.land/std@0.200.0/ws/mod.ts";
 
 // Game State Interfaces
 interface Player {
@@ -447,7 +446,7 @@ function startAutoCall() {
       
       sendGameStateToAdmins();
     }
-  }, 7000); // Call every 7 seconds
+  }, 7000) as unknown as number; // Call every 7 seconds
 }
 
 // Stop auto-calling
@@ -514,37 +513,37 @@ function cleanupInactiveAdmins() {
 }
 
 // Handle WebSocket connection
-async function handleWebSocket(socket: WebSocket, request: Request) {
+function handleWebSocket(socket: WebSocket, request: Request) {
   const url = new URL(request.url);
   const isAdmin = url.searchParams.get('admin') === 'true';
   
-  try {
-    for await (const event of socket) {
-      if (typeof event === 'string') {
-        // Handle message
-        try {
-          const data = JSON.parse(event);
-          await handleMessage(socket, data, isAdmin);
-        } catch (error) {
-          console.error('Error parsing message:', error);
-          socket.send(JSON.stringify({
-            type: 'error',
-            message: 'Invalid message format'
-          }));
-        }
-      } else if (isWebSocketCloseEvent(event)) {
-        // Handle disconnect
-        handleDisconnect(socket, isAdmin);
-        break;
-      } else if (isWebSocketPingEvent(event)) {
-        // Handle ping
-        continue;
+  socket.onopen = () => {
+    console.log('WebSocket connected');
+  };
+  
+  socket.onmessage = async (event) => {
+    if (typeof event.data === 'string') {
+      try {
+        const data = JSON.parse(event.data);
+        await handleMessage(socket, data, isAdmin);
+      } catch (error) {
+        console.error('Error parsing message:', error);
+        socket.send(JSON.stringify({
+          type: 'error',
+          message: 'Invalid message format'
+        }));
       }
     }
-  } catch (error) {
+  };
+  
+  socket.onclose = () => {
+    handleDisconnect(socket, isAdmin);
+  };
+  
+  socket.onerror = (error) => {
     console.error('WebSocket error:', error);
     handleDisconnect(socket, isAdmin);
-  }
+  };
 }
 
 // Handle incoming messages
